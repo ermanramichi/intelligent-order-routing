@@ -1,4 +1,4 @@
-# ERMOX · Intelligent Order Routing
+# IOR - Intelligent Order Routing
 
 Decides where each order ships from: builds whole fulfillment plans, scores them, and picks the lowest score.
 

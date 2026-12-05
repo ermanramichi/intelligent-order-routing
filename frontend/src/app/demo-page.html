@@ -105,10 +105,6 @@
                         : i < phase() || (i === phase() && !running()) ? 'bg-green-600'
                         : i === phase() ? 'bg-blue-600 animate-pulse' : 'bg-zinc-300'"></span>
                 <span class="font-medium" [class.text-muted-foreground]="i > phase()">{{ p.title }}</span>
-                <span class="ml-auto flex gap-1">
-                  @if (p.simulated) { <span hlmBadge variant="outline" class="text-muted-foreground">simulated</span> }
-                  <span hlmBadge [variant]="p.owner === 'core' ? 'secondary' : 'outline'">{{ p.owner === 'core' ? 'Spring Boot' : 'n8n' }}</span>
-                </span>
               </button>
 
               @if (i <= phase()) {
@@ -155,7 +151,7 @@
                     <thead hlmTHead>
                       <tr hlmTr>
                         <th hlmTh>Plan</th><th hlmTh class="text-right">Min</th><th hlmTh class="text-right">Cost</th>
-                        <th hlmTh class="text-right">Locations</th><th hlmTh class="text-right">Score</th>
+                        <th hlmTh class="text-right">Locations</th>
                       </tr>
                     </thead>
                     <tbody hlmTBody>
@@ -165,7 +161,6 @@
                           <td hlmTd class="text-right tabular-nums">{{ pl.minutes.toFixed(0) }}</td>
                           <td hlmTd class="text-right tabular-nums">{{ mkd(pl.cost) }}</td>
                           <td hlmTd class="text-right tabular-nums">{{ pl.picks.length }}</td>
-                          <td hlmTd class="text-right tabular-nums">{{ p.key === 'score' ? pl.score.toFixed(1) : '…' }}</td>
                         </tr>
                       }
                     </tbody>

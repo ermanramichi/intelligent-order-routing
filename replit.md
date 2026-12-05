@@ -1,4 +1,4 @@
-# ERMOX on Replit
+# IOR on Replit
 
 ## Stack
 - Angular 21 frontend in `frontend/`, using npm.

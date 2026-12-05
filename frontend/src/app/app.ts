@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
-/** The shell: ERMOX bar with its pages. */
+/** The shell: IOR bar with its pages. */
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
@@ -9,7 +9,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
     <div class="flex h-dvh flex-col">
       <header class="bg-background flex h-12 shrink-0 items-center gap-6 border-b px-4">
         <span class="flex items-baseline gap-3">
-          <span class="text-lg font-black tracking-[0.2em]">ERMOX</span>
+          <span class="text-lg font-black tracking-[0.2em]">IOR</span>
           <span class="text-muted-foreground hidden text-sm md:inline">Intelligent Order Routing</span>
         </span>
         <nav class="flex gap-1 text-sm">

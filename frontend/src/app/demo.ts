@@ -91,17 +91,17 @@ export const DEFAULT_WEIGHTS: Weights = { timePerMin: 1, costPerMkd: 0.016, perE
 
 export type PhaseKey = 'received' | 'locate' | 'matrix' | 'plans' | 'score' | 'reserve' | 'doc' | 'notify' | 'track';
 
-/** The routing pipeline from the whiteboard. simulated: shown in the UI, not built in the backend yet. */
-export const PHASES: { key: PhaseKey; title: string; owner: 'core' | 'n8n'; simulated?: boolean }[] = [
-  { key: 'received', title: 'Order received', owner: 'n8n' },
-  { key: 'locate', title: 'Locate customer', owner: 'core' },
-  { key: 'matrix', title: 'Stock matrix', owner: 'core' },
-  { key: 'plans', title: 'Candidate plans', owner: 'core' },
-  { key: 'score', title: 'Score plans', owner: 'core' },
-  { key: 'reserve', title: 'Reserve stock', owner: 'core' },
-  { key: 'doc', title: 'Delivery doc', owner: 'n8n', simulated: true },
-  { key: 'notify', title: 'Notify', owner: 'n8n', simulated: true },
-  { key: 'track', title: 'Track', owner: 'n8n', simulated: true },
+/** The routing pipeline from the whiteboard. */
+export const PHASES: { key: PhaseKey; title: string }[] = [
+  { key: 'received', title: 'Order received' },
+  { key: 'locate', title: 'Locate customer' },
+  { key: 'matrix', title: 'Stock matrix' },
+  { key: 'plans', title: 'Candidate plans' },
+  { key: 'score', title: 'Score plans' },
+  { key: 'reserve', title: 'Reserve stock' },
+  { key: 'doc', title: 'Delivery doc' },
+  { key: 'notify', title: 'Notify' },
+  { key: 'track', title: 'Track' },
 ];
 
 export function canShip(store: Store): boolean {
