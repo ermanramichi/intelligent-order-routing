@@ -16,16 +16,19 @@ import {
 const COLORS = { delivery: '#2563eb', transfer: '#d97706', candidate: '#16a34a', out: '#a1a1aa', ink: '#18181b', faint: '#94a3b8' };
 
 type StepKey = 'order' | 'filters' | 'legs' | 'plans' | 'hub' | 'score' | 'winner' | 'next';
-const STEPS: { key: StepKey; title: string }[] = [
-  { key: 'order', title: 'The order' },
-  { key: 'filters', title: 'Hard filters' },
-  { key: 'legs', title: 'Drive to the customer' },
-  { key: 'plans', title: 'Candidate plans' },
-  { key: 'hub', title: 'Gather at one hub' },
-  { key: 'score', title: 'Score every plan' },
-  { key: 'winner', title: 'The winner' },
-  { key: 'next', title: 'Reserve and deliver' },
+/** icon: lucide-style SVG path data (24×24) for the workflow node. */
+const STEPS: { key: StepKey; title: string; icon: string }[] = [
+  { key: 'order', title: 'The order', icon: 'M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4ZM3 6h18M16 10a4 4 0 0 1-8 0' },
+  { key: 'filters', title: 'Hard filters', icon: 'M22 3H2l8 9.46V19l4 2v-8.54L22 3z' },
+  { key: 'legs', title: 'Drive to the customer', icon: 'M12 22s8-6 8-12a8 8 0 0 0-16 0c0 6 8 12 8 12zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' },
+  { key: 'plans', title: 'Candidate plans', icon: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9' },
+  { key: 'hub', title: 'Gather at one hub', icon: 'M21 8 12 3 3 8v8l9 5 9-5V8zM3 8l9 5 9-5M12 13v8' },
+  { key: 'score', title: 'Score every plan', icon: 'M3 3v18h18M7 16v-4M12 16V8M17 16v-7' },
+  { key: 'winner', title: 'The winner', icon: 'M12 15a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM8.2 13.9 7 23l5-3 5 3-1.2-9.1' },
+  { key: 'next', title: 'Reserve and deliver', icon: 'M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62L18.3 9.38A1 1 0 0 0 17.52 9H14M7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z' },
 ];
+const RUN_MS = 650; // a node "executes" this long before it turns green
+const PLAY_MS = 1600; // Run workflow: time per step
 
 /** Scenarios that each show one rule; the customer can be moved by clicking the map. */
 const PRESETS: { label: string; lat: number; lng: number; items: Line[] }[] = [
@@ -44,6 +47,7 @@ const PRESETS: { label: string; lat: number; lng: number; items: Line[] }[] = [
   selector: 'app-explain-page',
   imports: [RouterLink, HlmAlertImports, HlmBadgeImports, HlmButtonImports, HlmCardImports, HlmTableImports],
   templateUrl: './explain-page.html',
+  styleUrl: './explain-page.css',
   host: {
     class: 'block h-full overflow-y-auto',
     '(document:keydown.arrowright)': 'next()',
@@ -71,6 +75,11 @@ export class ExplainPage {
   protected readonly x = signal<Explanation | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly step = signal(0);
+  /** The current node is "executing" (spinner, data dot on its incoming edge). */
+  protected readonly running = signal(false);
+  protected readonly playing = signal(false);
+  private runTimer?: ReturnType<typeof setTimeout>;
+  private playTimer?: ReturnType<typeof setInterval>;
 
   /** When nothing can be routed, the walk stops after the filters. */
   protected readonly steps = computed(() => (this.x()?.problem ? STEPS.slice(0, 2) : STEPS));
@@ -86,7 +95,11 @@ export class ExplainPage {
 
   constructor() {
     afterNextRender(() => this.initMap());
-    inject(DestroyRef).onDestroy(() => this.map?.remove());
+    inject(DestroyRef).onDestroy(() => {
+      this.map?.remove();
+      this.stop();
+      clearTimeout(this.runTimer);
+    });
     this.http.get<Store[]>('/api/stores').subscribe(s => { this.stores.set(s); this.draw(); });
     this.http.get<Stock>('/api/stock').subscribe(s => this.stock.set(s));
     void this.explain();
@@ -100,24 +113,89 @@ export class ExplainPage {
   }
 
   protected next() {
+    this.stop();
     this.go(this.step() + 1);
   }
 
   protected prev() {
+    this.stop();
     this.go(this.step() - 1);
   }
 
-  protected go(i: number) {
+  /** A click on a workflow node. */
+  protected pick(i: number) {
+    this.stop();
+    this.go(i);
+  }
+
+  /** Run workflow: executes every node in turn from the first, like n8n. */
+  protected play() {
+    this.stop();
+    if (!this.x()) return;
+    this.step.set(0);
+    this.execute();
+    this.draw();
+    this.playing.set(true);
+    this.playTimer = setInterval(() => (this.step() >= this.steps().length - 1 ? this.stop() : this.go(this.step() + 1)), PLAY_MS);
+  }
+
+  private stop() {
+    clearInterval(this.playTimer);
+    this.playing.set(false);
+  }
+
+  private go(i: number) {
     const clamped = Math.max(0, Math.min(this.steps().length - 1, i));
     if (clamped === this.step()) return;
+    const forward = clamped > this.step();
     this.step.set(clamped);
+    if (forward) this.execute();
+    else this.running.set(false);
     this.draw();
+  }
+
+  /** The current node runs for a moment, then turns green. */
+  private execute() {
+    clearTimeout(this.runTimer);
+    this.running.set(true);
+    this.runTimer = setTimeout(() => this.running.set(false), RUN_MS);
+  }
+
+  /** Workflow node state: done (green check), running, error, or not reached yet. */
+  protected nodeState(i: number): 'done' | 'running' | 'error' | 'todo' {
+    if (i > this.step() || !this.x()) return 'todo';
+    if (i === this.step() && this.running()) return 'running';
+    return this.x()!.problem && this.steps()[i].key === 'filters' ? 'error' : 'done';
+  }
+
+  /** Edge i → i+1: data has passed (flowing), is passing now (dot), or not yet. */
+  protected edgeState(i: number): 'done' | 'passing' | 'todo' {
+    if (i === this.step() - 1 && this.running()) return 'passing';
+    return i < this.step() && this.x() ? 'done' : 'todo';
+  }
+
+  /** What node i hands to the next one, shown on the edge like n8n's item count. */
+  protected output(i: number): string {
+    const x = this.x();
+    if (!x) return '';
+    const n = (k: number, one: string, many = one + 's') => `${k} ${k === 1 ? one : many}`;
+    switch (this.steps()[i].key) {
+      case 'order': return n(x.items.length, 'line');
+      case 'filters': return n(x.legs.length, 'location');
+      case 'legs': return n(x.legs.length, 'route');
+      case 'plans': return n(x.plansConsidered, 'plan');
+      case 'hub': return n(x.plansConsidered, 'plan') + ' + hubs';
+      case 'score': return 'lowest score';
+      case 'winner': return n(this.best()?.plan.shipments.length ?? 0, 'trip');
+      default: return '';
+    }
   }
 
   private async explain() {
     this.error.set(null);
     try {
       const x = await firstValueFrom(this.http.post<Explanation>('/api/route/explain', { ...this.customer(), items: this.items() }));
+      this.stop();
       this.x.set(x);
       this.step.set(0);
       this.draw();

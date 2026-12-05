@@ -1,0 +1,54 @@
+/* n8n-style workflow canvas: dotted board, nodes, flowing edges. */
+.flow {
+  background-color: color-mix(in oklch, var(--muted) 60%, var(--background));
+  background-image: radial-gradient(circle, color-mix(in oklch, var(--ring) 45%, transparent) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+}
+
+.tile { color: var(--muted-foreground); border-color: var(--border); }
+.node[data-state='todo'] .tile { opacity: 0.6; }
+.node[data-state='running'] .tile { color: #2563eb; border-color: #3b82f6; --glow: #3b82f6; }
+.node[data-state='done'] .tile { color: var(--foreground); border-color: #16a34a; --glow: #16a34a; }
+.node[data-state='error'] .tile { color: #dc2626; border-color: #dc2626; --glow: #dc2626; }
+.tile.current { transform: scale(1.08); box-shadow: 0 0 0 5px color-mix(in oklch, var(--glow, var(--ring)) 18%, transparent), 0 6px 16px -6px rgb(0 0 0 / 0.25); }
+.node:hover .tile { transform: translateY(-2px); }
+.node:hover .tile.current { transform: scale(1.08) translateY(-2px); }
+.node:focus-visible .tile { outline: 2px solid var(--ring); outline-offset: 4px; }
+
+.handle {
+  position: absolute; top: 50%; width: 12px; height: 12px; margin-top: -6px;
+  border-radius: 9999px; border: 2px solid var(--ring); background: var(--card);
+}
+.node[data-state='done'] .handle { border-color: #16a34a; }
+
+.badge { animation: pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.spin { animation: spin 0.8s linear infinite; }
+
+/* Edges: dashed grey until data has passed, then green dashes that keep flowing. */
+.edge { background: repeating-linear-gradient(90deg, var(--ring) 0 5px, transparent 5px 10px); color: var(--ring); }
+.edge[data-state='done'] {
+  color: #16a34a;
+  background: linear-gradient(90deg, #16a34a 8px, transparent 8px) 0 0 / 12px 100% repeat-x;
+  animation: flow 0.7s linear infinite;
+}
+.edge[data-state='passing'] { color: #2563eb; }
+.arrow {
+  position: absolute; right: -2px; top: 50%; margin-top: -5px;
+  border-block: 5px solid transparent; border-left: 7px solid currentColor;
+}
+.packet {
+  position: absolute; top: 50%; left: 0; width: 10px; height: 10px; margin-top: -5px; border-radius: 9999px;
+  background: #2563eb; box-shadow: 0 0 0 4px rgb(37 99 235 / 0.25), 0 0 12px rgb(37 99 235 / 0.6);
+  animation: travel 0.6s ease-in-out forwards;
+}
+
+@keyframes flow { to { background-position: 12px 0; } }
+@keyframes travel { to { left: calc(100% - 10px); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pop { from { transform: scale(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .edge[data-state='done'], .spin, .badge { animation: none; }
+  .packet { display: none; }
+  .tile { transition: none; }
+}

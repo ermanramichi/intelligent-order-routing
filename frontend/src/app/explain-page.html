@@ -19,6 +19,52 @@
     <div hlmAlert variant="destructive"><p hlmAlertTitle>Could not explain</p><p hlmAlertDescription>{{ error() }}</p></div>
   }
 
+  <section class="flow relative overflow-x-auto rounded-xl border" aria-label="Routing workflow">
+    <div class="flex min-w-max items-start px-6 pt-12 pb-5">
+      @for (s of steps(); track s.key; let i = $index; let first = $first; let last = $last) {
+        @let state = nodeState(i);
+        <button type="button" class="node grid w-28 shrink-0 justify-items-center gap-2 text-center outline-none"
+                [attr.data-state]="state" [attr.aria-current]="i === step() ? 'step' : null"
+                [attr.aria-label]="'Step ' + (i + 1) + ': ' + s.title" (click)="pick(i)">
+          <span class="tile relative grid size-16 place-items-center rounded-2xl border-2 bg-card shadow-sm transition duration-300"
+                [class.current]="i === step()">
+            @if (state === 'running') {
+              <svg class="spin size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-6.22-8.56" /></svg>
+            } @else {
+              <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="s.icon" /></svg>
+            }
+            @if (!first) { <i class="handle -left-[7px]"></i> }
+            @if (!last) { <i class="handle -right-[7px]"></i> }
+            @if (state === 'done' || state === 'error') {
+              <i class="badge absolute -top-2 -right-2 grid size-5 place-items-center rounded-full text-white"
+                 [class]="state === 'done' ? 'bg-green-600' : 'bg-red-600'">
+                <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" aria-hidden="true">
+                  <path [attr.d]="state === 'done' ? 'M20 6 9 17l-5-5' : 'M18 6 6 18M6 6l12 12'" /></svg>
+              </i>
+            }
+          </span>
+          <span class="text-xs leading-tight font-medium" [class.text-muted-foreground]="state === 'todo'">{{ s.title }}</span>
+        </button>
+        @if (!last) {
+          @let edge = edgeState(i);
+          <div class="edge relative mt-8 h-0.5 min-w-16 grow" [attr.data-state]="edge">
+            @if (edge === 'done') {
+              <span class="bg-card text-muted-foreground absolute -top-7 left-1/2 -translate-x-1/2 rounded-full border px-2 py-0.5 text-[10px] whitespace-nowrap tabular-nums">{{ output(i) }}</span>
+            }
+            @if (edge === 'passing') { <i class="packet"></i> }
+            <i class="arrow"></i>
+          </div>
+        }
+      }
+    </div>
+    <button hlmBtn size="sm" type="button" class="absolute top-3 right-3" (click)="play()" [disabled]="!x() || playing()">
+      <svg class="size-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4l14 8-14 8z" /></svg>
+      {{ playing() ? 'Running…' : 'Run workflow' }}
+    </button>
+  </section>
+
   <div class="grid gap-4 lg:grid-cols-[1fr_560px]">
     <div class="relative h-[70dvh] min-h-96 overflow-hidden rounded-xl border">
       <div id="explain-map" class="absolute inset-0"></div>
@@ -34,17 +80,6 @@
     </div>
 
     <section hlmCard class="h-[70dvh] min-h-96 gap-0 py-0">
-      <ol class="flex flex-wrap gap-1 border-b p-3" aria-label="Steps">
-        @for (s of steps(); track s.key; let i = $index) {
-          <li>
-            <button type="button" (click)="go(i)" [attr.aria-current]="i === step() ? 'step' : null"
-                    class="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs"
-                    [class]="i === step() ? 'bg-primary text-primary-foreground' : i < step() ? 'hover:bg-muted' : 'text-muted-foreground hover:bg-muted'">
-              <span class="tabular-nums">{{ i + 1 }}</span>{{ s.title }}
-            </button>
-          </li>
-        }
-      </ol>
 
       <div class="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
         @if (x(); as x) {
