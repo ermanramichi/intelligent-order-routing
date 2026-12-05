@@ -1,8 +1,9 @@
-modules = ["nodejs-22"]
+modules = ["nodejs-20", "java-graalvm22.3", "web", "bash"]
 run = "sh build.sh && sh start.sh"
 
 [nix]
 packages = ["jdk21_headless"]
+channel = "stable-25_05"
 
 [[ports]]
 localPort = 8080
