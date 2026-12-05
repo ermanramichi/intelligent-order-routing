@@ -1,0 +1,175 @@
+<div class="mx-auto grid max-w-[1440px] gap-4 p-4 lg:p-6">
+  <header class="flex items-end justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-semibold">Payments</h1>
+      <p class="text-muted-foreground text-sm">
+        Card payments are taken when the order is confirmed. Cash on delivery is collected by the courier of the location
+        that delivers, and the courier owes it to the company until it is handed over.
+      </p>
+    </div>
+    <button hlmBtn variant="outline" size="sm" type="button" (click)="load()">Refresh</button>
+  </header>
+
+  @if (error()) {
+    <div hlmAlert variant="destructive">
+      <p hlmAlertTitle>Something went wrong</p>
+      <p hlmAlertDescription>{{ error() }}</p>
+    </div>
+  }
+
+  @if (report(); as r) {
+    <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Totals">
+      <div hlmCard>
+        <div hlmCardHeader>
+          <p hlmCardDescription>Paid by card</p>
+          <p class="text-2xl font-semibold tabular-nums">{{ mkd(r.cardPaid) }}</p>
+          <p class="text-muted-foreground text-xs">{{ r.cardOrders }} card order{{ r.cardOrders === 1 ? '' : 's' }} · {{ mkd(r.cardRefunded) }} refunded</p>
+        </div>
+      </div>
+      <div hlmCard>
+        <div hlmCardHeader>
+          <p hlmCardDescription>Cash collected on delivery</p>
+          <p class="text-2xl font-semibold tabular-nums">{{ mkd(r.codCollected) }}</p>
+          <p class="text-muted-foreground text-xs">{{ r.codOrders }} cash order{{ r.codOrders === 1 ? '' : 's' }} · {{ mkd(r.codDue) }} still to collect</p>
+        </div>
+      </div>
+      <div hlmCard>
+        <div hlmCardHeader>
+          <p hlmCardDescription>Handed over by couriers</p>
+          <p class="text-2xl font-semibold tabular-nums">{{ mkd(r.codSettled) }}</p>
+          <p class="text-muted-foreground text-xs">{{ r.settlements.length }} payment{{ r.settlements.length === 1 ? '' : 's' }}</p>
+        </div>
+      </div>
+      <div hlmCard [class.border-amber-500]="r.codOwed > 0">
+        <div hlmCardHeader>
+          <p hlmCardDescription>Couriers still owe</p>
+          <p class="text-2xl font-semibold tabular-nums" [class.text-amber-700]="r.codOwed > 0">{{ mkd(r.codOwed) }}</p>
+          <p class="text-muted-foreground text-xs">{{ r.codOwed > 0 ? 'Cash collected but not handed over yet' : 'All cash handed over' }}</p>
+        </div>
+      </div>
+    </section>
+
+    @if (r.cardPaid + r.codDue + r.codCollected > 0) {
+      <section hlmCard aria-label="Card and cash split">
+        <div hlmCardContent class="grid gap-2">
+          <div class="flex justify-between text-sm">
+            <span><i class="mr-1.5 inline-block size-2.5 rounded-full bg-blue-600"></i>Card {{ ((1 - cashShare()) * 100).toFixed(0) }}%</span>
+            <span><i class="mr-1.5 inline-block size-2.5 rounded-full bg-amber-500"></i>Cash on delivery {{ (cashShare() * 100).toFixed(0) }}%</span>
+          </div>
+          <div class="flex h-3 overflow-hidden rounded-full bg-muted">
+            <div class="bg-blue-600" [style.width.%]="(1 - cashShare()) * 100"></div>
+            <div class="bg-amber-500" [style.width.%]="cashShare() * 100"></div>
+          </div>
+          <p class="text-muted-foreground text-xs">Share of order value, not counting refunded or cancelled orders.</p>
+        </div>
+      </section>
+    }
+
+    <section hlmCard>
+      <div hlmCardHeader>
+        <h2 hlmCardTitle>Couriers</h2>
+        <p hlmCardDescription>Cash each location's courier collected, and how much of it reached the company.</p>
+      </div>
+      <div hlmCardContent>
+        @if (!r.couriers.length) {
+          <p class="text-muted-foreground text-sm">No deliveries yet. Deliver a cash order in the <a routerLink="/" class="underline">live demo</a>.</p>
+        } @else {
+          <div hlmTableContainer>
+            <table hlmTable class="text-sm">
+              <thead hlmTHead><tr hlmTr>
+                <th hlmTh>Courier of</th><th hlmTh class="text-right">Deliveries</th><th hlmTh class="text-right">Cash collected</th>
+                <th hlmTh class="text-right">Handed over</th><th hlmTh class="text-right">Owes</th><th hlmTh>Status</th><th hlmTh>Record a payment</th>
+              </tr></thead>
+              <tbody hlmTBody>
+                @for (c of r.couriers; track c.courierId) {
+                  <tr hlmTr>
+                    <td hlmTd class="font-medium">{{ c.courierName }}</td>
+                    <td hlmTd class="text-right tabular-nums">{{ c.deliveries }}</td>
+                    <td hlmTd class="text-right tabular-nums">{{ mkd(c.collected) }}</td>
+                    <td hlmTd class="text-right tabular-nums">{{ mkd(c.settled) }}</td>
+                    <td hlmTd class="text-right font-semibold tabular-nums" [class.text-amber-700]="c.owed > 0">{{ mkd(c.owed) }}</td>
+                    <td hlmTd>
+                      @if (c.owed > 0) { <span hlmBadge variant="outline" class="border-amber-500 text-amber-700">Owes cash</span> }
+                      @else { <span hlmBadge variant="secondary">Paid in full</span> }
+                    </td>
+                    <td hlmTd>
+                      @if (c.owed > 0) {
+                        <span class="flex items-center gap-2">
+                          <input type="number" min="1" [max]="c.owed" step="1" inputmode="numeric"
+                                 class="h-8 w-28 rounded-md border bg-background px-2 text-sm tabular-nums"
+                                 [placeholder]="c.owed.toFixed(0)" [value]="amounts()[c.courierId] ?? ''"
+                                 (input)="setAmount(c.courierId, $any($event.target).value)"
+                                 [attr.aria-label]="'Amount handed over by the courier of ' + c.courierName" />
+                          <button hlmBtn size="sm" type="button" (click)="settle(c)">
+                            {{ amounts()[c.courierId] ? 'Record' : 'Settle all' }}
+                          </button>
+                        </span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </section>
+
+    <section hlmCard>
+      <div hlmCardHeader>
+        <h2 hlmCardTitle>Orders</h2>
+        <p hlmCardDescription>Newest first. The last column is the latest message the customer got.</p>
+      </div>
+      <div hlmCardContent>
+        @if (!orders().length) {
+          <p class="text-muted-foreground text-sm">No orders yet. Place one in the <a routerLink="/" class="underline">live demo</a>.</p>
+        } @else {
+          <div hlmTableContainer>
+            <table hlmTable class="text-sm">
+              <thead hlmTHead><tr hlmTr>
+                <th hlmTh>Order</th><th hlmTh>Items</th><th hlmTh>Status</th><th hlmTh>Payment</th>
+                <th hlmTh class="text-right">Amount</th><th hlmTh>Payment status</th><th hlmTh>Cash with</th><th hlmTh>Customer last told</th>
+              </tr></thead>
+              <tbody hlmTBody>
+                @for (o of orders(); track o.id) {
+                  <tr hlmTr>
+                    <td hlmTd class="font-mono text-xs">{{ o.id }}</td>
+                    <td hlmTd class="font-mono text-xs">{{ itemsText(o.request.items) }}</td>
+                    <td hlmTd>
+                      <span hlmBadge [variant]="o.status === 'DELIVERED' ? 'default' : o.status === 'UNFULFILLABLE' || o.status === 'CANCELLED' ? 'destructive' : 'secondary'">
+                        {{ statusLabels[o.status] }}
+                      </span>
+                    </td>
+                    <td hlmTd>{{ paymentLabels[o.paymentMethod] }}</td>
+                    <td hlmTd class="text-right tabular-nums">{{ mkd(o.total) }}</td>
+                    <td hlmTd>{{ paymentStatusLabels[o.payment] }}</td>
+                    <td hlmTd>{{ storeName(o.collectedBy) }}</td>
+                    <td hlmTd class="text-muted-foreground min-w-72 text-xs whitespace-normal">{{ o.notifications.at(-1)?.message }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </section>
+
+    @if (r.settlements.length) {
+      <section hlmCard>
+        <div hlmCardHeader>
+          <h2 hlmCardTitle>Cash handed over</h2>
+        </div>
+        <div hlmCardContent>
+          <ul class="grid gap-1 text-sm">
+            @for (s of r.settlements; track $index) {
+              <li class="flex justify-between gap-4">
+                <span>Courier of {{ s.courierName }}</span>
+                <span class="text-muted-foreground tabular-nums">{{ s.at.slice(11, 16) }} · {{ mkd(s.amount) }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+      </section>
+    }
+  }
+</div>

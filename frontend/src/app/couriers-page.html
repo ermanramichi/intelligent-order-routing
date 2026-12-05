@@ -1,0 +1,160 @@
+<div class="grid h-full grid-cols-1 lg:grid-cols-[1fr_460px]">
+  <div class="relative min-h-[50dvh]">
+    <div id="courier-map" class="absolute inset-0"></div>
+
+    <div hlmCard class="absolute right-3 bottom-3 z-[1000] gap-1.5 py-3 text-xs">
+      <div hlmCardContent class="grid gap-1.5 px-3">
+        <span class="flex items-center gap-2"><i class="size-3 rounded-sm bg-blue-600"></i>Courier's location</span>
+        <span class="flex items-center gap-2"><i class="grid size-4 place-items-center rounded-full bg-zinc-900 text-[9px] font-semibold text-white not-italic">1</i>Stop, in driving order</span>
+        <span class="flex items-center gap-2"><i class="h-0 w-3 border-t-[3px] border-blue-600"></i>Fastest route</span>
+        <span class="flex items-center gap-2"><i class="h-0 w-3 border-t-[3px] border-dotted border-blue-600"></i>Drive back to the location</span>
+        <span class="flex items-center gap-2"><i class="h-0 w-3 border-t-[3px] border-green-600"></i>Delivered</span>
+        @if (showPlaced()) {
+          <span class="flex items-center gap-2"><i class="h-0 w-3 border-t-2 border-dashed border-zinc-400"></i>In order placed (straight lines)</span>
+        }
+      </div>
+    </div>
+  </div>
+
+  <aside class="flex flex-col gap-4 overflow-y-auto border-l bg-muted/40 p-4 *:shrink-0">
+    <header>
+      <h1 class="text-lg font-semibold">Courier runs</h1>
+      <p class="text-muted-foreground text-sm">
+        Each location's courier takes its packed orders and visits every customer in the order with the shortest total
+        drive on real roads.
+      </p>
+    </header>
+
+    @if (error()) {
+      <div hlmAlert variant="destructive">
+        <p hlmAlertTitle>Something went wrong</p>
+        <p hlmAlertDescription>{{ error() }}</p>
+      </div>
+    }
+
+    <section hlmCard>
+      <div hlmCardHeader>
+        <h2 hlmCardTitle>Courier</h2>
+        <p hlmCardDescription>Orders become packed when they are prepared (status Preparing).</p>
+      </div>
+      <div hlmCardContent class="grid gap-3">
+        <label class="grid gap-1 text-sm">
+          <span class="text-muted-foreground text-xs">Courier of</span>
+          <select class="h-9 rounded-md border bg-background px-2 text-sm" [value]="courierId()" [disabled]="busy()"
+                  (change)="choose($any($event.target).value)">
+            @for (s of stores(); track s.id) {
+              <option [value]="s.id" [selected]="s.id === courierId()">
+                {{ s.name }} · {{ packed()[s.id] || 0 }} packed{{ s.courierAvailable ? '' : ' · no courier' }}
+              </option>
+            }
+          </select>
+        </label>
+        <button hlmBtn variant="outline" type="button" (click)="addDemoOrders()" [disabled]="busy() || !courier()">
+          Add {{ demoOrders }} demo orders around {{ courier()?.name ?? '…' }}
+        </button>
+      </div>
+    </section>
+
+    @if (run(); as r) {
+      <section hlmCard>
+        <div hlmCardHeader>
+          <h2 hlmCardTitle>Next run</h2>
+          <p hlmCardDescription>
+            @if (r.stops.length) {
+              {{ r.stops.length }} stop{{ r.stops.length === 1 ? '' : 's' }}
+              @if (r.waiting > r.stops.length) { · {{ r.waiting - r.stops.length }} more wait for the next run (at most {{ r.maxStops }} per run) }
+              · {{ r.stopMinutes }} min per handover · {{ r.travelSource === 'graphhopper' ? 'road routes by GraphHopper' : 'estimated drive times' }}
+            } @else {
+              No packed orders at {{ r.courierName }}. Add demo orders, or prepare orders in the <a routerLink="/" class="underline">live demo</a>.
+            }
+          </p>
+        </div>
+        @if (r.stops.length) {
+          <div hlmCardContent class="grid gap-3">
+            <dl class="grid grid-cols-2 gap-3 text-sm">
+              <div class="bg-background rounded-md border p-3">
+                <dt class="text-muted-foreground text-xs">Fastest order</dt>
+                <dd class="text-lg font-semibold tabular-nums">{{ r.km.toFixed(1) }} km · {{ r.minutes.toFixed(0) }} min</dd>
+                <dd class="text-muted-foreground text-xs">round trip; back at the location at {{ r.backAtMinutes.toFixed(0) }} min</dd>
+              </div>
+              <div class="bg-background rounded-md border p-3">
+                <dt class="text-muted-foreground text-xs">In order placed</dt>
+                <dd class="text-lg font-semibold tabular-nums">{{ r.naiveKm.toFixed(1) }} km · {{ r.naiveMinutes.toFixed(0) }} min</dd>
+                <dd class="text-muted-foreground text-xs">the same round trip, first come first served</dd>
+              </div>
+            </dl>
+            @if (saved(); as s) {
+              <p class="rounded-md bg-green-50 p-3 text-sm text-green-800">
+                @if (s.min > 0.5) {
+                  Saves <span class="font-semibold">{{ s.min.toFixed(0) }} min</span> and {{ s.km.toFixed(1) }} km of driving
+                  ({{ s.pct.toFixed(0) }}% less time).
+                } @else {
+                  The order placed already happens to be the fastest.
+                }
+              </p>
+            }
+            <label class="flex items-center gap-2 text-sm">
+              <input type="checkbox" [checked]="showPlaced()" (change)="togglePlaced()" />
+              Show the order-placed sequence on the map
+            </label>
+            <p class="text-sm">
+              Cash to collect: <span class="font-semibold tabular-nums">{{ mkd(r.cashToCollect) }}</span>
+            </p>
+            @if (!started()) {
+              <button hlmBtn type="button" (click)="start()" [disabled]="busy() || !courier()?.courierAvailable">Start run</button>
+            } @else if (!busy()) {
+              <button hlmBtn variant="outline" type="button" (click)="next()">Plan the next run</button>
+            }
+            @if (progress()) {
+              <p class="text-sm" [class.text-muted-foreground]="busy()">
+                {{ progress() }}
+                @if (!busy() && r.cashToCollect) { <a routerLink="/payments" class="underline">See payments</a> }
+              </p>
+            }
+          </div>
+        }
+      </section>
+
+      @if (r.stops.length) {
+        <section hlmCard>
+          <div hlmCardHeader>
+            <h2 hlmCardTitle>Stops</h2>
+            <p hlmCardDescription>ETA counts from when the courier leaves. Each customer is told theirs when the run starts. The courier drives back after the last stop.</p>
+          </div>
+          <div hlmCardContent>
+            <ol class="grid gap-2" aria-label="Stops in driving order">
+              @for (s of r.stops; track s.orderId) {
+                @let done = delivered().has(s.orderId);
+                <li class="bg-background flex items-start gap-3 rounded-md border p-2.5 text-sm">
+                  <span class="grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold text-white"
+                        [class.bg-green-600]="done" [class.bg-zinc-900]="!done">{{ done ? '✓' : s.seq }}</span>
+                  <span class="grid min-w-0 flex-1 gap-0.5">
+                    <span class="flex justify-between gap-2">
+                      <span class="font-mono text-xs">{{ s.orderId }} · {{ itemsText(s.items) }}</span>
+                      <span class="tabular-nums" [class.text-green-700]="done">{{ done ? 'Delivered' : 'ETA ' + s.etaMinutes.toFixed(0) + ' min' }}</span>
+                    </span>
+                    <span class="text-muted-foreground flex justify-between gap-2 text-xs">
+                      <span>{{ s.km.toFixed(1) }} km, {{ s.minutes.toFixed(0) }} min from {{ s.seq === 1 ? 'the location' : 'stop ' + (s.seq - 1) }}</span>
+                      <span>{{ s.paymentMethod === 'CARD' ? 'Card, paid' : 'Collect ' + mkd(s.cashToCollect) }}</span>
+                    </span>
+                  </span>
+                </li>
+              }
+              <li class="bg-background flex items-start gap-3 rounded-md border border-dashed p-2.5 text-sm">
+                <span class="grid size-6 shrink-0 place-items-center rounded-sm text-xs font-semibold text-white"
+                      [class.bg-green-600]="home()" [class.bg-blue-600]="!home()">{{ home() ? '✓' : '⌂' }}</span>
+                <span class="grid min-w-0 flex-1 gap-0.5">
+                  <span class="flex justify-between gap-2">
+                    <span>Back at {{ r.courierName }}</span>
+                    <span class="tabular-nums" [class.text-green-700]="home()">{{ home() ? 'Back' : 'at ' + r.backAtMinutes.toFixed(0) + ' min' }}</span>
+                  </span>
+                  <span class="text-muted-foreground text-xs">{{ r.returnKm.toFixed(1) }} km, {{ r.returnMinutes.toFixed(0) }} min from stop {{ r.stops.length }}</span>
+                </span>
+              </li>
+            </ol>
+          </div>
+        </section>
+      }
+    }
+  </aside>
+</div>

@@ -1,0 +1,284 @@
+<div class="grid h-full grid-cols-1 lg:grid-cols-[1fr_460px]">
+  <div class="relative min-h-[50dvh]">
+    <div id="map" class="absolute inset-0"></div>
+
+    <div hlmCard class="absolute right-3 bottom-3 z-[1000] gap-1.5 py-3 text-xs">
+      <div hlmCardContent class="grid gap-1.5 px-3">
+        <span class="flex items-center gap-2"><i class="size-3 rounded-full bg-zinc-900"></i>Warehouse (large) · store</span>
+        <span class="flex items-center gap-2"><i class="size-3 rounded-full bg-green-600"></i>Can supply a line</span>
+        <span class="flex items-center gap-2"><i class="size-3 rounded-full bg-zinc-400"></i>Can't supply / closed</span>
+        <span class="flex items-center gap-2"><i class="size-3 rounded-full bg-blue-600"></i>Chosen to ship</span>
+        <span class="flex items-center gap-2"><i class="size-3 rounded-full border-[3px] border-zinc-900 bg-white"></i>Customer</span>
+        <span class="flex items-center gap-2"><i class="h-0 w-3 border-t-[3px] border-amber-600"></i>Transfer to the hub</span>
+        <span class="flex items-center gap-2"><i class="h-0 w-3 border-t-[3px] border-blue-600"></i>Delivery to the customer</span>
+        <span class="flex items-center gap-2"><i class="h-0 w-3 border-t-2 border-dashed border-red-600"></i>Replaced route</span>
+      </div>
+    </div>
+  </div>
+
+  <aside class="flex flex-col gap-4 overflow-y-auto border-l bg-muted/40 p-4 *:shrink-0">
+    <header class="flex items-end justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-semibold">Live demo</h1>
+        <p class="text-muted-foreground text-sm">One order through the whole pipeline.</p>
+      </div>
+      <span class="flex items-center gap-2">
+        <span hlmBadge variant="outline">North Macedonia</span>
+        <button hlmBtn variant="ghost" size="sm" type="button" (click)="resetDemo()">Reset demo</button>
+      </span>
+    </header>
+
+    @if (loadError()) {
+      <div hlmAlert variant="destructive">
+        <p hlmAlertTitle>Backend offline</p>
+        <p hlmAlertDescription>{{ loadError() }}</p>
+      </div>
+    }
+
+    <section hlmCard>
+      <div hlmCardHeader>
+        <h2 hlmCardTitle>Order</h2>
+        <p hlmCardDescription>
+          @if (customer(); as c) {
+            Customer at {{ c.lat.toFixed(4) }}, {{ c.lng.toFixed(4) }}. Click the map to move them.
+          } @else {
+            Click the map to place the customer.
+          }
+        </p>
+      </div>
+      <div hlmCardContent>
+        <ul class="grid grid-cols-2 gap-x-4 gap-y-1">
+          @for (sku of products(); track sku) {
+            <li class="flex items-center justify-between gap-2 text-sm">
+              <span class="truncate font-mono text-xs" [class.text-muted-foreground]="!qty()[sku]">{{ sku }}</span>
+              <span class="flex items-center gap-1">
+                <button hlmBtn variant="outline" size="icon-xs" type="button" [disabled]="running() || !qty()[sku]"
+                        (click)="add(sku, -1)" [attr.aria-label]="'One less ' + sku">−</button>
+                <output class="w-5 text-center tabular-nums">{{ qty()[sku] || 0 }}</output>
+                <button hlmBtn variant="outline" size="icon-xs" type="button" [disabled]="running()"
+                        (click)="add(sku, 1)" [attr.aria-label]="'One more ' + sku">+</button>
+              </span>
+            </li>
+          }
+        </ul>
+      </div>
+      <div hlmCardContent class="grid gap-2 border-t pt-4">
+        <div class="flex items-center justify-between text-sm">
+          <span class="text-muted-foreground">Total</span>
+          <span class="font-semibold tabular-nums">{{ mkd(cartTotal()) }}</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1 rounded-md bg-muted p-1" role="radiogroup" aria-label="Payment method">
+          @for (m of paymentMethods; track m[0]) {
+            <button type="button" role="radio" [attr.aria-checked]="payment() === m[0]" [disabled]="running()"
+                    class="rounded px-2 py-1.5 text-sm" [class.bg-background]="payment() === m[0]" [class.shadow-sm]="payment() === m[0]"
+                    [class.font-medium]="payment() === m[0]" [class.text-muted-foreground]="payment() !== m[0]"
+                    (click)="payment.set(m[0])">{{ m[1] }}</button>
+          }
+        </div>
+      </div>
+      <div hlmCardFooter class="gap-2">
+        <button hlmBtn type="button" class="flex-1" (click)="run()"
+                [disabled]="running() || !customer() || !cart().length">
+          {{ running() ? 'Routing…' : 'Route order' }}
+        </button>
+        <button hlmBtn variant="outline" type="button" (click)="randomOrder()" [disabled]="running() || !products().length || !stores().length">
+          Random order
+        </button>
+      </div>
+    </section>
+
+    <section hlmCard>
+      <div hlmCardHeader>
+        <h2 hlmCardTitle>Pipeline</h2>
+        <p hlmCardDescription>One order, start to finish. Click a finished step to open it.</p>
+      </div>
+      <div hlmCardContent>
+        <ol class="relative grid gap-0.5">
+          @for (p of phases; track p.key; let i = $index) {
+            @let failed = i === phase() && !!error();
+            <li class="rounded-md" [class.bg-muted]="expanded(i)" [attr.data-phase]="i">
+              <button type="button" class="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm"
+                      [class.cursor-default]="i > phase()" (click)="toggle(i)" [attr.aria-expanded]="expanded(i)">
+                <span class="size-2.5 shrink-0 rounded-full"
+                      [class]="failed ? 'bg-destructive'
+                        : i === phase() && awaitingDispatch() ? 'bg-amber-500 animate-pulse'
+                        : i < phase() || (i === phase() && !running()) ? 'bg-green-600'
+                        : i === phase() ? 'bg-blue-600 animate-pulse' : 'bg-zinc-300'"></span>
+                <span class="font-medium" [class.text-muted-foreground]="i > phase()">{{ p.title }}</span>
+                <span class="ml-auto flex gap-1">
+                  @if (p.simulated) { <span hlmBadge variant="outline" class="text-muted-foreground">simulated</span> }
+                  <span hlmBadge [variant]="p.owner === 'core' ? 'secondary' : 'outline'">{{ p.owner === 'core' ? 'Spring Boot' : 'n8n' }}</span>
+                </span>
+              </button>
+
+              @if (i <= phase()) {
+                <p class="px-2 pb-1.5 pl-7 text-xs" [class.text-destructive]="failed" [class.text-muted-foreground]="!failed">
+                  {{ summary(p.key) }}
+                </p>
+              }
+
+              @if (p.key === 'track' && awaitingDispatch()) {
+                <div class="px-2 pb-2 pl-7">
+                  <button hlmBtn size="sm" type="button" (click)="dispatch()">Prepare and dispatch</button>
+                </div>
+              }
+
+              @if (expanded(i) && p.key === 'matrix' && draft(); as o) {
+                <div hlmTableContainer class="px-2 pb-2">
+                  <table hlmTable class="text-xs">
+                    <thead hlmTHead>
+                      <tr hlmTr>
+                        <th hlmTh>Location</th>
+                        @for (l of o.items; track l.sku) { <th hlmTh class="font-mono">{{ l.qty }}× {{ l.sku }}</th> }
+                      </tr>
+                    </thead>
+                    <tbody hlmTBody>
+                      @for (s of stores(); track s.id) {
+                        <tr hlmTr [class.opacity-50]="!canShip(s)">
+                          <td hlmTd>{{ s.name }}@if (!canShip(s)) { <span class="text-muted-foreground"> · closed</span> }</td>
+                          @for (l of o.items; track l.sku) {
+                            @let c = cell(stock()[s.id]?.[l.sku], l.qty);
+                            <td hlmTd class="tabular-nums" [class.text-green-700]="c.ok && canShip(s)" [class.font-semibold]="c.ok && canShip(s)"
+                                [class.text-muted-foreground]="!c.ok">{{ c.text }}</td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                  <p class="text-muted-foreground px-2 pt-1 text-xs">Sellable units only. Damaged and display units never ship.</p>
+                </div>
+              }
+
+              @if (expanded(i) && (p.key === 'plans' || p.key === 'score') && plans().length) {
+                <div hlmTableContainer class="px-2 pb-2">
+                  <table hlmTable class="text-xs">
+                    <thead hlmTHead>
+                      <tr hlmTr>
+                        <th hlmTh>Plan</th><th hlmTh class="text-right">Min</th><th hlmTh class="text-right">Cost</th>
+                        <th hlmTh class="text-right">Locations</th><th hlmTh class="text-right">Score</th>
+                      </tr>
+                    </thead>
+                    <tbody hlmTBody>
+                      @for (pl of plans(); track $index; let best = $first) {
+                        <tr hlmTr [class.bg-blue-50]="best && p.key === 'score'" [class.font-semibold]="best && p.key === 'score'">
+                          <td hlmTd class="max-w-44 truncate" [title]="planText(pl)">{{ planText(pl) }}</td>
+                          <td hlmTd class="text-right tabular-nums">{{ pl.minutes.toFixed(0) }}</td>
+                          <td hlmTd class="text-right tabular-nums">{{ mkd(pl.cost) }}</td>
+                          <td hlmTd class="text-right tabular-nums">{{ pl.picks.length }}</td>
+                          <td hlmTd class="text-right tabular-nums">{{ p.key === 'score' ? pl.score.toFixed(1) : '…' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </li>
+          }
+        </ol>
+      </div>
+    </section>
+    @if (placed(); as o) {
+      <section hlmCard>
+        <div hlmCardHeader>
+          <h2 hlmCardTitle>Customer messages</h2>
+          <p hlmCardDescription>
+            {{ o.id }} · {{ mkd(o.total) }} · {{ o.paymentMethod === 'CARD' ? 'paid by card' : 'cash on delivery' }}
+          </p>
+          <span hlmCardAction hlmBadge [variant]="o.status === 'DELIVERED' ? 'default' : o.status === 'UNFULFILLABLE' ? 'destructive' : 'secondary'">
+            {{ statusLabels[o.status] }}
+          </span>
+        </div>
+        <div hlmCardContent>
+          <ol class="grid gap-2" aria-label="Messages sent to the customer">
+            @for (n of o.notifications; track $index) {
+              <li class="bg-background rounded-lg border px-3 py-2 text-sm">
+                <span class="text-muted-foreground flex justify-between text-xs">
+                  <span class="font-medium">{{ statusLabels[n.status] }}</span>
+                  <time [attr.datetime]="n.at">{{ n.at.slice(11, 19) }}</time>
+                </span>
+                {{ n.message }}
+              </li>
+            }
+          </ol>
+        </div>
+      </section>
+    }
+
+    <section hlmCard>
+      <div hlmCardHeader>
+        <h2 hlmCardTitle>Disrupt</h2>
+        <p hlmCardDescription>Something goes wrong before the courier leaves. Every reserved order it hits is rerouted.</p>
+      </div>
+      <div hlmCardContent class="grid gap-3">
+        <div class="grid grid-cols-2 gap-2">
+          <label class="grid gap-1 text-sm">
+            <span class="text-muted-foreground text-xs">What happened</span>
+            <select class="h-9 rounded-md border bg-background px-2 text-sm" [value]="eventType()"
+                    (change)="eventType.set($any($event.target).value)">
+              @for (t of eventTypes; track t[0]) { <option [value]="t[0]">{{ t[1] }}</option> }
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm">
+            <span class="text-muted-foreground text-xs">Where</span>
+            <select class="h-9 rounded-md border bg-background px-2 text-sm" [value]="eventStore()"
+                    (change)="eventStore.set($any($event.target).value)">
+              <option value="" disabled>Pick a location</option>
+              @for (s of stores(); track s.id) {
+                <option [value]="s.id" [selected]="s.id === eventStore()">{{ s.name }}{{ canShip(s) ? '' : ' (down)' }}</option>
+              }
+            </select>
+          </label>
+          @if (eventType() === 'STOCK_OUT') {
+            <label class="col-span-2 grid gap-1 text-sm">
+              <span class="text-muted-foreground text-xs">Which product ran out</span>
+              <select class="h-9 rounded-md border bg-background px-2 text-sm" [value]="eventSku()"
+                      (change)="eventSku.set($any($event.target).value)">
+                <option value="" disabled>Pick a product</option>
+                @for (sku of products(); track sku) { <option [value]="sku" [selected]="sku === eventSku()">{{ sku }}</option> }
+              </select>
+            </label>
+          }
+        </div>
+        <button hlmBtn variant="destructive" type="button" (click)="sendEvent()"
+                [disabled]="running() || !eventStore() || (eventType() === 'STOCK_OUT' && !eventSku())">
+          Send event and reroute
+        </button>
+        @if (eventError()) { <p class="text-destructive text-xs">{{ eventError() }}</p> }
+        @if (lastReroute(); as r) {
+          <div class="grid gap-1 text-xs">
+            <p class="font-medium">{{ r.changes.length }} order{{ r.changes.length === 1 ? '' : 's' }} rerouted</p>
+            @for (c of r.changes; track c.orderId) {
+              <p class="text-muted-foreground">
+                <span class="font-mono text-foreground">{{ c.orderId }}</span>
+                {{ planText(c.before) }} →
+                @if (c.after) { <span class="text-foreground">{{ planText(c.after) }}</span> }
+                @else { <span class="text-destructive">unfulfillable: {{ c.problem }}</span> }
+              </p>
+            }
+          </div>
+        }
+      </div>
+    </section>
+
+    <section hlmCard>
+      <div hlmCardHeader>
+        <h2 hlmCardTitle>Score weights</h2>
+        <p hlmCardDescription>score = time·w1 + cost·w2 + transfers·w3 + store load·w4. Lowest wins.</p>
+        <button hlmCardAction hlmBtn variant="ghost" size="sm" type="button" (click)="resetWeights()" [disabled]="running()">Reset</button>
+      </div>
+      <div hlmCardContent class="grid gap-4">
+        @for (f of weightFields; track f.key) {
+          <div class="grid gap-2">
+            <div class="flex justify-between text-sm">
+              <span>{{ f.label }} <span class="text-muted-foreground text-xs">{{ f.unit }}</span></span>
+              <span class="font-mono tabular-nums">{{ weights()[f.key] }}</span>
+            </div>
+            <hlm-slider [value]="[weights()[f.key]]" (valueChange)="setWeight(f.key, $event)"
+                        [min]="0" [max]="f.max" [step]="f.step" [disabled]="running()" [attr.aria-label]="f.label" />
+          </div>
+        }
+      </div>
+    </section>
+
+  </aside>
+</div>

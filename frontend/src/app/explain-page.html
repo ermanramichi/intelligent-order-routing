@@ -1,0 +1,342 @@
+<div class="mx-auto grid max-w-[1440px] gap-4 p-4 lg:p-6">
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-semibold">How an order gets routed</h1>
+      <p class="text-muted-foreground text-sm">
+        Pick a scenario or click the map to move the customer, then step through the decision. Nothing is reserved here.
+      </p>
+    </div>
+    <label class="grid gap-1 text-sm">
+      <span class="text-muted-foreground text-xs">Scenario</span>
+      <select class="bg-background h-9 min-w-80 rounded-md border px-2 text-sm" [value]="preset()"
+              (change)="choose(+$any($event.target).value)">
+        @for (p of presets; track p.label; let i = $index) { <option [value]="i">{{ p.label }}</option> }
+      </select>
+    </label>
+  </header>
+
+  @if (error()) {
+    <div hlmAlert variant="destructive"><p hlmAlertTitle>Could not explain</p><p hlmAlertDescription>{{ error() }}</p></div>
+  }
+
+  <div class="grid gap-4 lg:grid-cols-[1fr_560px]">
+    <div class="relative h-[70dvh] min-h-96 overflow-hidden rounded-xl border">
+      <div id="explain-map" class="absolute inset-0"></div>
+      <div hlmCard class="absolute right-3 bottom-3 z-[1000] gap-1 py-2.5 text-xs">
+        <div hlmCardContent class="grid gap-1 px-3">
+          <span class="flex items-center gap-2"><i class="size-3 rounded-full bg-green-600"></i>Passes a filter</span>
+          <span class="flex items-center gap-2"><i class="size-3 rounded-full bg-zinc-400"></i>Filtered out</span>
+          <span class="flex items-center gap-2"><i class="size-3 rounded-full bg-blue-600"></i>Picked by the winner</span>
+          <span class="flex items-center gap-2"><i class="h-0 w-3 border-t-[3px] border-amber-600"></i>Transfer to the hub</span>
+          <span class="flex items-center gap-2"><i class="h-0 w-3 border-t-[3px] border-blue-600"></i>Delivery to the customer</span>
+        </div>
+      </div>
+    </div>
+
+    <section hlmCard class="h-[70dvh] min-h-96 gap-0 py-0">
+      <ol class="flex flex-wrap gap-1 border-b p-3" aria-label="Steps">
+        @for (s of steps(); track s.key; let i = $index) {
+          <li>
+            <button type="button" (click)="go(i)" [attr.aria-current]="i === step() ? 'step' : null"
+                    class="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs"
+                    [class]="i === step() ? 'bg-primary text-primary-foreground' : i < step() ? 'hover:bg-muted' : 'text-muted-foreground hover:bg-muted'">
+              <span class="tabular-nums">{{ i + 1 }}</span>{{ s.title }}
+            </button>
+          </li>
+        }
+      </ol>
+
+      <div class="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
+        @if (x(); as x) {
+          @switch (current()) {
+            @case ('order') {
+              <h2 class="mb-2 text-base font-semibold">1. The order</h2>
+              <p>A customer at <span class="font-mono">{{ x.lat.toFixed(4) }}, {{ x.lng.toFixed(4) }}</span> orders
+                <strong>{{ itemsText(x.items) }}</strong>.</p>
+              <p class="text-muted-foreground mt-3">The router has to decide where each item ships from. It will:</p>
+              <ol class="text-muted-foreground mt-1 list-decimal space-y-0.5 pl-5">
+                <li>drop every location that can't supply a line,</li>
+                <li>measure the drive from each remaining location to the customer,</li>
+                <li>build every way to pick the order from at most {{ x.maxLocations }} locations,</li>
+                <li>gather multi-location orders at one hub, so the customer gets one parcel,</li>
+                <li>score every plan and keep the lowest.</li>
+              </ol>
+              <div class="bg-muted mt-4 rounded-md p-3 text-xs">
+                <p class="font-medium">Score weights used</p>
+                <p class="text-muted-foreground mt-1">
+                  {{ x.weights.timePerMin }} per minute · {{ x.weights.costPerMkd }} per MKD · {{ x.weights.perExtraShipment }} per transfer ·
+                  {{ x.weights.storeLoad }} × store load. Change them on the live demo.
+                </p>
+              </div>
+            }
+
+            @case ('filters') {
+              <h2 class="mb-2 text-base font-semibold">2. Hard filters</h2>
+              <p class="text-muted-foreground mb-3">
+                A location can supply a line only if it is open, has a courier, and has enough <em>available</em> units:
+                sellable and not already reserved. Damaged and display units never ship.
+              </p>
+              @if (x.problem) {
+                <div hlmAlert variant="destructive" class="mb-3"><p hlmAlertTitle>Can't be routed</p><p hlmAlertDescription>{{ x.problem }}</p></div>
+              }
+              @for (l of x.filters; track l.sku) {
+                <p class="mt-3 mb-1 font-medium">{{ l.qty }}× <span class="font-mono">{{ l.sku }}</span></p>
+                <div hlmTableContainer>
+                  <table hlmTable class="text-xs">
+                    <thead hlmTHead><tr hlmTr><th hlmTh>Location</th><th hlmTh>Stock</th><th hlmTh>Result</th></tr></thead>
+                    <tbody hlmTBody>
+                      @for (c of l.stores; track c.storeId) {
+                        <tr hlmTr [class.opacity-60]="!c.ok">
+                          <td hlmTd>{{ c.storeName }}</td>
+                          <td hlmTd class="tabular-nums">{{ cell(c.level ?? undefined, l.qty).text }}</td>
+                          <td hlmTd>
+                            <span hlmBadge [variant]="c.ok ? 'secondary' : 'outline'" [class.text-green-700]="c.ok">
+                              {{ c.ok ? 'passes · ' + c.reason : c.reason }}
+                            </span>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            }
+
+            @case ('legs') {
+              <h2 class="mb-2 text-base font-semibold">3. Drive to the customer</h2>
+              <p class="text-muted-foreground mb-3">
+                Every location that passed a filter gets a driving route to the customer:
+                {{ x.travelSource === 'graphhopper' ? 'real roads, by GraphHopper on the North Macedonia OpenStreetMap map' : 'estimated (no road map loaded)' }}.
+                Every plan reuses these numbers.
+              </p>
+              <div hlmTableContainer>
+                <table hlmTable class="text-xs">
+                  <thead hlmTHead><tr hlmTr><th hlmTh>Location</th><th hlmTh class="text-right">Road km</th><th hlmTh class="text-right">Minutes</th></tr></thead>
+                  <tbody hlmTBody>
+                    @for (l of x.legs; track l.storeId) {
+                      <tr hlmTr><td hlmTd>{{ l.storeName }}</td>
+                        <td hlmTd class="text-right tabular-nums">{{ l.distanceKm.toFixed(1) }}</td>
+                        <td hlmTd class="text-right tabular-nums">{{ l.minutes.toFixed(0) }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+
+            @case ('plans') {
+              <h2 class="mb-2 text-base font-semibold">4. Candidate plans</h2>
+              <p class="text-muted-foreground mb-3">
+                A plan assigns each line to one location that passed for it. The router builds <strong>all {{ x.plansConsidered }}</strong>
+                ways to do that with at most {{ x.maxLocations }} locations. It scores whole plans, not single items,
+                because picking everything in one place can beat picking each item at its nearest location.
+              </p>
+              <div hlmTableContainer>
+                <table hlmTable class="text-xs">
+                  <thead hlmTHead><tr hlmTr><th hlmTh>#</th><th hlmTh>Where each line comes from</th><th hlmTh class="text-right">Locations</th></tr></thead>
+                  <tbody hlmTBody>
+                    @for (sp of x.plans; track $index; let i = $index) {
+                      <tr hlmTr><td hlmTd class="tabular-nums">{{ i + 1 }}</td>
+                        <td hlmTd>
+                          @for (k of sp.plan.picks; track k.storeId; let last = $last) {
+                            <span class="font-mono">{{ itemsText(k.items) }}</span> at {{ k.storeName }}@if (!last) {<span class="text-muted-foreground"> + </span>}
+                          }
+                        </td>
+                        <td hlmTd class="text-right tabular-nums">{{ sp.plan.picks.length }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              @if (x.plansConsidered > x.plans.length) {
+                <p class="text-muted-foreground mt-2 text-xs">Showing the best {{ x.plans.length }} of {{ x.plansConsidered }}.</p>
+              }
+            }
+
+            @case ('hub') {
+              <h2 class="mb-2 text-base font-semibold">5. Gather at one hub</h2>
+              <p class="text-muted-foreground mb-3">
+                When a plan picks in two places, the customer still gets <strong>one parcel</strong>. One of the pick locations
+                becomes the hub: the other sends its items there (a <span class="font-medium text-amber-700">transfer</span>),
+                the hub repacks everything ({{ x.hubHandlingMinutes }} min) and one courier makes the
+                <span class="font-medium text-blue-700">delivery</span>. The router tries every pick location as the hub and keeps the cheapest.
+                Delivery time = slowest transfer + repacking + final drive.
+              </p>
+              @if (!gathered().length) {
+                <p class="bg-muted rounded-md p-3">No plan here needs a second location, so nothing is gathered: every plan ships directly.</p>
+              }
+              @for (sp of gathered(); track $index; let first = $first) {
+                <p class="mt-3 mb-1 font-medium">{{ planText(sp.plan) }}</p>
+                <div hlmTableContainer>
+                  <table hlmTable class="text-xs">
+                    <thead hlmTHead><tr hlmTr>
+                      <th hlmTh>Hub</th><th hlmTh class="text-right">Transfer</th><th hlmTh class="text-right">Repack</th>
+                      <th hlmTh class="text-right">Delivery</th><th hlmTh class="text-right">Total</th><th hlmTh class="text-right">Cost</th><th hlmTh class="text-right">Score</th>
+                    </tr></thead>
+                    <tbody hlmTBody>
+                      @for (h of sp.hubOptions; track h.hubId; let best = $first) {
+                        <tr hlmTr [class.font-semibold]="best" [class.bg-amber-50]="best">
+                          <td hlmTd class="whitespace-normal">{{ h.hubName }}</td>
+                          <td hlmTd class="text-right tabular-nums">{{ h.transferMinutes.toFixed(0) }} min</td>
+                          <td hlmTd class="text-right tabular-nums">{{ h.handlingMinutes }} min</td>
+                          <td hlmTd class="text-right tabular-nums">{{ h.deliveryMinutes.toFixed(0) }} min</td>
+                          <td hlmTd class="text-right tabular-nums">{{ h.minutes.toFixed(0) }} min</td>
+                          <td hlmTd class="text-right tabular-nums">{{ mkd(h.cost) }}</td>
+                          <td hlmTd class="text-right tabular-nums">{{ h.score.toFixed(1) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                @if (first) { <p class="text-muted-foreground mt-1 text-xs">This one is drawn on the map.</p> }
+              }
+            }
+
+            @case ('score') {
+              <h2 class="mb-2 text-base font-semibold">6. Score every plan</h2>
+              <p class="text-muted-foreground mb-3">
+                score = minutes × {{ x.weights.timePerMin }} + MKD × {{ x.weights.costPerMkd }} + transfers × {{ x.weights.perExtraShipment }}
+                + store load × {{ x.weights.storeLoad }}. Lowest wins. Points per part:
+              </p>
+              <div hlmTableContainer>
+                <table hlmTable class="text-xs">
+                  <thead hlmTHead><tr hlmTr>
+                    <th hlmTh>Plan</th><th hlmTh class="text-right">Time</th><th hlmTh class="text-right">Cost</th>
+                    <th hlmTh class="text-right">Transfers</th><th hlmTh class="text-right">Load</th><th hlmTh class="text-right">Score</th>
+                  </tr></thead>
+                  <tbody hlmTBody>
+                    @for (sp of x.plans.slice(0, 8); track $index; let best = $first) {
+                      @let pt = parts(sp.plan);
+                      <tr hlmTr [class.font-semibold]="best" [class.bg-blue-50]="best">
+                        <td hlmTd class="min-w-56 whitespace-normal" [title]="planText(sp.plan)">{{ planText(sp.plan) }}
+                          <span class="text-muted-foreground block font-normal">{{ sp.plan.minutes.toFixed(0) }} min · {{ mkd(sp.plan.cost) }}</span></td>
+                        <td hlmTd class="text-right tabular-nums">{{ pt.time.toFixed(1) }}</td>
+                        <td hlmTd class="text-right tabular-nums">{{ pt.cost.toFixed(1) }}</td>
+                        <td hlmTd class="text-right tabular-nums">{{ pt.transfers.toFixed(1) }}</td>
+                        <td hlmTd class="text-right tabular-nums">{{ pt.load.toFixed(1) }}</td>
+                        <td hlmTd class="text-right tabular-nums">{{ sp.plan.score.toFixed(1) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+
+            @case ('winner') {
+              @if (best(); as b) {
+                <h2 class="mb-2 text-base font-semibold">7. The winner</h2>
+                <p class="text-lg font-semibold">{{ planText(b.plan) }}</p>
+                <p class="text-muted-foreground">{{ b.plan.minutes.toFixed(0) }} min to the customer · {{ mkd(b.plan.cost) }} · score {{ b.plan.score.toFixed(1) }}</p>
+                <p class="mt-3">{{ margin() }}</p>
+                <p class="mt-4 mb-1 font-medium">Courier trips</p>
+                <ul class="space-y-1">
+                  @for (s of b.plan.shipments; track $index) {
+                    <li class="flex gap-2">
+                      <i class="mt-2 h-0 w-3 shrink-0 border-t-[3px]" [class]="s.kind === 'TRANSFER' ? 'border-amber-600' : 'border-blue-600'"></i>
+                      <span>{{ shipmentText(s) }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+            }
+
+            @case ('next') {
+              @if (best(); as b) {
+                <h2 class="mb-2 text-base font-semibold">8. Reserve and deliver</h2>
+                <p class="text-muted-foreground mb-3">On the live demo, placing this order would:</p>
+                <ol class="list-decimal space-y-1.5 pl-5">
+                  <li>Reserve the units where they are:
+                    @for (k of b.plan.picks; track k.storeId; let last = $last) { {{ itemsText(k.items) }} at {{ k.storeName }}{{ last ? '.' : ';' }} }
+                    Nobody else can be promised them now.</li>
+                  @if (b.plan.picks.length > 1) {
+                    <li>Send the transfer{{ b.plan.picks.length > 2 ? 's' : '' }} to the hub, {{ hubName(b.plan) }}, and repack into one parcel.</li>
+                  }
+                  <li>Deliver everything from {{ hubName(b.plan) }} to the customer: about {{ b.plan.minutes.toFixed(0) }} min after dispatch.</li>
+                  <li>If a location closes, loses its courier or runs out before dispatch, the order is rerouted with these same steps.</li>
+                </ol>
+                <a hlmBtn variant="outline" class="mt-4" routerLink="/">Try it on the live demo</a>
+              }
+            }
+          }
+        } @else if (!error()) {
+          <p class="text-muted-foreground">Loading…</p>
+        }
+      </div>
+
+      <div class="flex items-center justify-between gap-2 border-t p-3">
+        <button hlmBtn variant="outline" type="button" (click)="prev()" [disabled]="step() === 0">← Previous step</button>
+        <span class="text-muted-foreground text-xs tabular-nums">Step {{ step() + 1 }} of {{ steps().length }} · arrow keys work too</span>
+        <button hlmBtn type="button" (click)="next()" [disabled]="step() >= steps().length - 1 || !x()">Continue →</button>
+      </div>
+    </section>
+  </div>
+
+  <section hlmCard>
+    <div hlmCardHeader>
+      <h2 hlmCardTitle>Seeded locations</h2>
+      <p hlmCardDescription>
+        Where stock sits. Every courier costs the same,
+        @if (stores()[0]; as f) { {{ mkd(f.baseCost) }} pickup fee + {{ mkd(f.costPerKm) }} per km, }
+        so only distance, stock and the customer's location decide. Live: closures from the demo show here after a reload.
+      </p>
+    </div>
+    <div hlmCardContent>
+      <div hlmTableContainer>
+        <table hlmTable class="text-xs">
+          <thead hlmTHead><tr hlmTr>
+            <th hlmTh>Location</th><th hlmTh>Type</th><th hlmTh>Coordinates</th><th hlmTh>Status</th>
+            <th hlmTh class="text-right">Load</th>
+          </tr></thead>
+          <tbody hlmTBody>
+            @for (s of stores(); track s.id) {
+              <tr hlmTr>
+                <td hlmTd><span class="font-medium">{{ s.name }}</span> <span class="text-muted-foreground font-mono">{{ s.id }}</span></td>
+                <td hlmTd>{{ s.type === 'WAREHOUSE' ? 'Warehouse' : 'Store' }}</td>
+                <td hlmTd class="font-mono">{{ s.lat.toFixed(4) }}, {{ s.lng.toFixed(4) }}</td>
+                <td hlmTd>{{ !s.open ? 'Closed' : !s.courierAvailable ? 'No courier' : 'Open' }}</td>
+                <td hlmTd class="text-right tabular-nums">{{ (s.load * 100).toFixed(0) }}%</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section hlmCard>
+    <div hlmCardHeader>
+      <h2 hlmCardTitle>Seeded stock</h2>
+      <p hlmCardDescription>
+        Big number: available to route (sellable minus reserved). Below it: sellable, reserved, damaged and display units. Empty: not stocked.
+      </p>
+    </div>
+    <div hlmCardContent>
+      <div hlmTableContainer>
+        <table hlmTable class="text-xs">
+          <thead hlmTHead><tr hlmTr>
+            <th hlmTh>Location</th>
+            @for (sku of skus(); track sku) { <th hlmTh class="text-right font-mono">{{ sku }}</th> }
+          </tr></thead>
+          <tbody hlmTBody>
+            @for (s of stores(); track s.id) {
+              <tr hlmTr>
+                <td hlmTd class="font-medium">{{ s.name }}</td>
+                @for (sku of skus(); track sku) {
+                  @let l = level(s.id, sku);
+                  <td hlmTd class="text-right align-top tabular-nums">
+                    @if (l) {
+                      <span class="text-sm font-semibold" [class.text-muted-foreground]="!l.available">{{ l.available }}</span>
+                      <span class="text-muted-foreground block leading-tight">
+                        {{ l.sellable }} sellable@if (l.reserved) {<br>{{ l.reserved }} reserved}@if (l.damaged) {<br>{{ l.damaged }} damaged}@if (l.display) {<br>{{ l.display }} display}
+                      </span>
+                    } @else {
+                      <span class="text-muted-foreground">–</span>
+                    }
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>

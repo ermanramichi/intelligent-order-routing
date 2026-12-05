@@ -1,0 +1,14 @@
+modules = ["nodejs-22"]
+run = "sh build.sh && sh start.sh"
+
+[nix]
+packages = ["jdk21_headless"]
+
+[[ports]]
+localPort = 8080
+externalPort = 80
+
+[deployment]
+deploymentTarget = "cloudrun"
+build = ["sh", "build.sh"]
+run = ["sh", "start.sh"]
