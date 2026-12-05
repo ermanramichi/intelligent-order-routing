@@ -1,15 +1,40 @@
-modules = ["nodejs-20", "java-graalvm22.3", "web", "bash"]
-run = "sh build.sh && sh start.sh"
+modules = ["java-graalvm22.3", "web", "bash", "nodejs-22"]
+run = "sh build.sh && PORT=5000 sh start.sh"
 
 [nix]
 packages = ["jdk21_headless"]
 channel = "stable-25_05"
 
 [[ports]]
-localPort = 8080
+localPort = 5000
 externalPort = 80
+
 
 [deployment]
 deploymentTarget = "cloudrun"
 build = ["sh", "build.sh"]
 run = ["sh", "start.sh"]
+
+[workflows]
+runButton = "Project"
+
+[[workflows.workflow]]
+name = "Project"
+mode = "parallel"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Start application"
+
+[[workflows.workflow]]
+name = "Start application"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "sh build.sh && PORT=5000 sh start.sh"
+waitForPort = 5000
+
+[workflows.workflow.metadata]
+outputType = "webview"
