@@ -10,13 +10,12 @@ import { HlmSeparatorImports } from '@spartan-ng/helm/separator';
 import { HlmSliderImports } from '@spartan-ng/helm/slider';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import {
-  cell, canShip, DEFAULT_WEIGHTS, PAYMENT_LABELS, PaymentMethod, Status, STATUS_LABELS, hubName, mkd, EVENT_LABELS, EventType, itemsText, Line, Order, PHASES, PhaseKey, Plan,
-  planText, pointAlong, RerouteResult, RouteResult, Shipment, Stock, Store, suppliers, Weights,
+  cell, canShip, DEFAULT_WEIGHTS, PAYMENT_LABELS, PaymentMethod, STATUS_LABELS, hubName, mkd, EVENT_LABELS, EventType, itemsText, Line, Order, PHASES, PhaseKey, Plan,
+  planText, RerouteResult, RouteResult, Shipment, Stock, Store, suppliers, Weights,
 } from './demo';
 
 const STEP_MS = 1100;
 const READ_MS = 2200; // phases with a table stay longer so people can read them
-const TRACK_MS = 4000; // the slowest parcel's trip on screen
 const COLORS = { core: '#2563eb', transfer: '#d97706', candidate: '#16a34a', out: '#a1a1aa', ink: '#18181b', old: '#dc2626' };
 const STALE = Symbol('stale run');
 const BATCH_SIZE = 50;
@@ -32,7 +31,7 @@ interface Draft { lat: number; lng: number; items: Line[]; }
   templateUrl: './demo-page.html',
   host: { class: 'block h-full' },
 })
-/** The live demo: one order through the whole pipeline, with disruptions and dispatch. */
+/** The live demo: one order through the whole pipeline, with disruptions. */
 export class DemoPage {
   private readonly http = inject(HttpClient);
   protected readonly phases = PHASES;
@@ -225,7 +224,7 @@ export class DemoPage {
     this.styleStores(() => 'idle');
   }
 
-  // ---- the live run: phases 1–8, then it waits for Dispatch ----
+  // ---- the live run: phases 1–8, then it waits for the courier ----
 
   protected async run() {
     const customer = this.customer();
@@ -286,7 +285,7 @@ export class DemoPage {
       await this.step(id, 'doc', () => this.waybill.set('WB-' + Math.floor(10000 + Math.random() * 90000)));
       await this.step(id, 'notify');
       await this.step(id, 'track', () => {
-        this.trackStatus.set('Packed, waiting for the courier. Try a disruption now, or dispatch.');
+        this.trackStatus.set('Packed, waiting for the courier. Try a disruption now.');
         this.awaitingDispatch.set(true);
         this.eventStore.set(this.placed()!.plan.picks[0].storeId);
         this.eventSku.set(this.placed()!.plan.picks[0].items[0].sku);
@@ -302,44 +301,6 @@ export class DemoPage {
    * The order is prepared (stock leaves the shelf, transfers drive to the hub), goes out for delivery, then is delivered.
    * Each status change sends the customer a message.
    */
-  protected async dispatch() {
-    const order = this.placed();
-    if (!order || order.status !== 'RESERVED') return;
-    const id = this.runId;
-    const plan = order.plan;
-    this.running.set(true);
-    this.awaitingDispatch.set(false);
-    try {
-      await this.setStatus(order.id, 'PREPARING');
-      this.reloadStock();
-      const transfers = plan.shipments.filter(s => s.kind === 'TRANSFER');
-      if (transfers.length) {
-        this.trackStatus.set(`Preparing: transferring to the hub, ${hubName(plan)}`);
-        await this.drive(id, transfers, COLORS.transfer);
-        if (id !== this.runId) return;
-        this.trackStatus.set(`Preparing: gathered at ${hubName(plan)}, repacking into one parcel`);
-      } else {
-        this.trackStatus.set(`Preparing at ${hubName(plan)}`);
-      }
-      await sleep(900);
-      if (id !== this.runId) return;
-      await this.setStatus(order.id, 'DISPATCHED');
-      this.trackStatus.set('Out for delivery');
-      await this.drive(id, plan.shipments.filter(s => s.kind === 'DELIVERY'), COLORS.core);
-      if (id !== this.runId) return;
-      await this.setStatus(order.id, 'DELIVERED');
-      this.trackStatus.set(order.paymentMethod === 'CASH_ON_DELIVERY' ? `Delivered, ${mkd(order.total)} collected in cash` : 'Delivered');
-    } catch (e) {
-      this.error.set(message(e, 'Status update failed'));
-    } finally {
-      if (id === this.runId) this.running.set(false);
-    }
-  }
-
-  private async setStatus(orderId: string, status: Status) {
-    this.placed.set(await firstValueFrom(this.http.post<Order>(`/api/orders/${orderId}/status`, { status })));
-  }
-
   /** Sends a disruption; the backend reroutes every reserved order it hits. */
   protected async sendEvent() {
     const type = this.eventType();
@@ -392,27 +353,6 @@ export class DemoPage {
   private async pause(id: number, ms: number) {
     await sleep(ms);
     if (id !== this.runId) throw STALE;
-  }
-
-  /** Moves one courier dot along each shipment's road; the longest trip takes TRACK_MS. */
-  private drive(id: number, shipments: Shipment[], color: string): Promise<void> {
-    const longest = Math.max(...shipments.map(s => s.minutes), 1);
-    const trips = shipments.map(s => {
-      const marker = L.circleMarker(s.path[0], { radius: 7, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 })
-        .bindTooltip(`Courier from ${s.fromName} to ${s.toName} · ${s.minutes.toFixed(0)} min`).addTo(this.routeLayer);
-      return { marker, path: s.path, ms: TRACK_MS * Math.max(0.15, s.minutes / longest) };
-    });
-    const start = performance.now();
-    return new Promise(resolve => {
-      const frame = (now: number) => {
-        if (id !== this.runId) return resolve();
-        const elapsed = now - start;
-        trips.forEach(t => t.marker.setLatLng(pointAlong(t.path, elapsed / t.ms)));
-        if (trips.some(t => elapsed < t.ms)) requestAnimationFrame(frame);
-        else resolve();
-      };
-      requestAnimationFrame(frame);
-    });
   }
 
   // ---- text for the phase list ----

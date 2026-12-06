@@ -131,11 +131,6 @@
                 </p>
               }
 
-              @if (p.key === 'track' && awaitingDispatch()) {
-                <div class="px-2 pb-2 pl-7">
-                  <button hlmBtn size="sm" type="button" (click)="dispatch()">Prepare and dispatch</button>
-                </div>
-              }
 
               @if (expanded(i) && p.key === 'matrix' && draft(); as o) {
                 <div hlmTableContainer class="px-2 pb-2">
