@@ -85,6 +85,24 @@
           Random order
         </button>
       </div>
+      <div hlmCardContent class="grid gap-2 border-t pt-4">
+        <button hlmBtn variant="secondary" type="button" (click)="routeBatch()" [disabled]="running() || !products().length || !stores().length">
+          Route {{ batchSize }} random orders in parallel
+        </button>
+        @if (batch(); as b) {
+          <div class="bg-muted grid gap-1 rounded-md p-3 text-xs" role="status">
+            <p class="text-sm">
+              <span class="font-semibold tabular-nums">{{ b.placed }}</span> of {{ batchSize }} placed
+              @if (b.failed) { · <span class="text-destructive font-semibold tabular-nums">{{ b.failed }}</span> failed }
+              <span class="text-muted-foreground"> · {{ (b.ms / 1000).toFixed(2) }} s for all</span>
+            </p>
+            @for (r of b.reasons.slice(0, 3); track r[0]) {
+              <p class="text-muted-foreground"><span class="tabular-nums">{{ r[1] }}×</span> {{ r[0] }}</p>
+            }
+            <p class="text-muted-foreground">Reserved for real: stock is used up. "Reset demo" puts it back.</p>
+          </div>
+        }
+      </div>
     </section>
 
     <section hlmCard>

@@ -31,25 +31,25 @@ final class SeedData {
 
         Map<String, Map<String, StockLevel>> stock = new HashMap<>();
         // Warehouses carry the full range (except the CONSOLE exclusive), stores carry a partial range.
-        stock.put("WH-SKOPJE", sellable(Map.of("TV-55", 40, "HDMI-2M", 200, "SOUNDBAR", 25, "LAPTOP-14", 30, "MOUSE", 150, "HEADPHONES", 60, "PHONE-X", 50, "CHARGER-65W", 120)));
-        stock.put("WH-BITOLA", sellable(Map.of("TV-55", 25, "HDMI-2M", 120, "SOUNDBAR", 15, "LAPTOP-14", 20, "MOUSE", 80, "HEADPHONES", 30, "PHONE-X", 35, "CHARGER-65W", 70)));
-        stock.put("ST-CENTAR", sellable(Map.of("TV-55", 3, "PHONE-X", 8, "CHARGER-65W", 15, "HEADPHONES", 6)));
+        stock.put("WH-SKOPJE", sellable(Map.of("TV-55", 52, "HDMI-2M", 260, "SOUNDBAR", 33, "LAPTOP-14", 39, "MOUSE", 195, "HEADPHONES", 78, "PHONE-X", 65, "CHARGER-65W", 156)));
+        stock.put("WH-BITOLA", sellable(Map.of("TV-55", 33, "HDMI-2M", 156, "SOUNDBAR", 20, "LAPTOP-14", 26, "MOUSE", 104, "HEADPHONES", 39, "PHONE-X", 46, "CHARGER-65W", 91)));
+        stock.put("ST-CENTAR", sellable(Map.of("TV-55", 4, "PHONE-X", 10, "CHARGER-65W", 20, "HEADPHONES", 8)));
         // CONSOLE is a store exclusive: only Skopje Aerodrom has it, so orders with it are picked in two places and gathered at a hub.
-        stock.put("ST-AERODROM", sellable(Map.of("HDMI-2M", 20, "MOUSE", 15, "HEADPHONES", 4, "CHARGER-65W", 10, "CONSOLE", 6)));
-        stock.put("ST-TETOVO", sellable(Map.of("TV-55", 2, "SOUNDBAR", 3, "HDMI-2M", 10, "PHONE-X", 4)));
-        stock.put("ST-KUMANOVO", sellable(Map.of("LAPTOP-14", 4, "MOUSE", 12, "PHONE-X", 5)));
-        stock.put("ST-STIP", sellable(Map.of("PHONE-X", 6, "CHARGER-65W", 12, "HDMI-2M", 8)));
-        stock.put("ST-OHRID", sellable(Map.of("TV-55", 2, "HDMI-2M", 6, "HEADPHONES", 5, "SOUNDBAR", 2)));
-        stock.put("ST-PRILEP", sellable(Map.of("LAPTOP-14", 3, "HEADPHONES", 5, "MOUSE", 10, "SOUNDBAR", 2)));
-        stock.put("ST-STRUMICA", sellable(Map.of("TV-55", 2, "PHONE-X", 4, "CHARGER-65W", 8, "MOUSE", 6)));
+        stock.put("ST-AERODROM", sellable(Map.of("HDMI-2M", 26, "MOUSE", 20, "HEADPHONES", 5, "CHARGER-65W", 13, "CONSOLE", 8)));
+        stock.put("ST-TETOVO", sellable(Map.of("TV-55", 3, "SOUNDBAR", 4, "HDMI-2M", 13, "PHONE-X", 5)));
+        stock.put("ST-KUMANOVO", sellable(Map.of("LAPTOP-14", 5, "MOUSE", 16, "PHONE-X", 7)));
+        stock.put("ST-STIP", sellable(Map.of("PHONE-X", 8, "CHARGER-65W", 16, "HDMI-2M", 10)));
+        stock.put("ST-OHRID", sellable(Map.of("TV-55", 3, "HDMI-2M", 8, "HEADPHONES", 7, "SOUNDBAR", 3)));
+        stock.put("ST-PRILEP", sellable(Map.of("LAPTOP-14", 4, "HEADPHONES", 7, "MOUSE", 13, "SOUNDBAR", 3)));
+        stock.put("ST-STRUMICA", sellable(Map.of("TV-55", 3, "PHONE-X", 5, "CHARGER-65W", 10, "MOUSE", 8)));
         // Units that exist but must not ship: floor models and damaged returns.
-        stock.get("ST-CENTAR").put("TV-55", new StockLevel(3, 1, 1));
-        stock.get("ST-TETOVO").put("TV-55", new StockLevel(2, 0, 1));
+        stock.get("ST-CENTAR").put("TV-55", new StockLevel(4, 1, 1));
+        stock.get("ST-TETOVO").put("TV-55", new StockLevel(3, 0, 1));
         stock.get("ST-TETOVO").put("SOUNDBAR", new StockLevel(0, 1, 2)); // nothing sellable left
-        stock.get("ST-KUMANOVO").put("LAPTOP-14", new StockLevel(4, 0, 2));
-        stock.get("ST-PRILEP").put("HEADPHONES", new StockLevel(5, 2, 1));
-        stock.get("WH-SKOPJE").put("TV-55", new StockLevel(40, 3, 0));
-        stock.get("WH-BITOLA").put("PHONE-X", new StockLevel(35, 4, 0));
+        stock.get("ST-KUMANOVO").put("LAPTOP-14", new StockLevel(5, 0, 2));
+        stock.get("ST-PRILEP").put("HEADPHONES", new StockLevel(7, 2, 1));
+        stock.get("WH-SKOPJE").put("TV-55", new StockLevel(52, 3, 0));
+        stock.get("WH-BITOLA").put("PHONE-X", new StockLevel(46, 4, 0));
         return new Inventory(stores, stock);
     }
 

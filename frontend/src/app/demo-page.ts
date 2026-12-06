@@ -19,6 +19,7 @@ const READ_MS = 2200; // phases with a table stay longer so people can read them
 const TRACK_MS = 4000; // the slowest parcel's trip on screen
 const COLORS = { core: '#2563eb', transfer: '#d97706', candidate: '#16a34a', out: '#a1a1aa', ink: '#18181b', old: '#dc2626' };
 const STALE = Symbol('stale run');
+const BATCH_SIZE = 50;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const message = (e: unknown, fallback: string) => (e as HttpErrorResponse).error?.message ?? fallback;
 
@@ -85,6 +86,10 @@ export class DemoPage {
   protected readonly eventStore = signal('');
   protected readonly eventSku = signal('');
   protected readonly lastReroute = signal<RerouteResult | null>(null);
+
+  /** The last batch of parallel random orders. reasons: why orders failed, most common first. */
+  protected readonly batch = signal<{ placed: number; failed: number; ms: number; reasons: [string, number][] } | null>(null);
+  protected readonly batchSize = BATCH_SIZE;
   protected readonly eventError = signal<string | null>(null);
 
   private map?: L.Map;
@@ -127,12 +132,63 @@ export class DemoPage {
   }
 
   protected randomOrder() {
-    const picks = [...this.products()].sort(() => Math.random() - 0.5).slice(0, 1 + Math.floor(Math.random() * 3));
-    this.qty.set(Object.fromEntries(picks.map(sku => [sku, 1])));
-    // Near a random town with a location, so the customer lands on roads, not on a mountain or across a border.
-    const town = this.stores()[Math.floor(Math.random() * this.stores().length)];
-    this.setCustomer(town.lat + (Math.random() - 0.5) * 0.04, town.lng + (Math.random() - 0.5) * 0.05);
+    const d = this.randomDraft();
+    this.qty.set(Object.fromEntries(d.items.map(l => [l.sku, l.qty])));
+    this.setCustomer(d.lat, d.lng);
     void this.run();
+  }
+
+  /** 1–3 random products for a customer near a random town with a location (on roads, not on a mountain or across a border). */
+  private randomDraft(): Draft {
+    const picks = [...this.products()].sort(() => Math.random() - 0.5).slice(0, 1 + Math.floor(Math.random() * 3));
+    const town = this.stores()[Math.floor(Math.random() * this.stores().length)];
+    return {
+      lat: town.lat + (Math.random() - 0.5) * 0.04, lng: town.lng + (Math.random() - 0.5) * 0.05,
+      items: picks.map(sku => ({ sku, qty: 1 })),
+    };
+  }
+
+  /**
+   * Places BATCH_SIZE random orders at once, for real: all requests are in flight together and the
+   * backend reserves them one by one, so no unit is sold twice. Later orders may fail once stock runs out.
+   */
+  protected async routeBatch() {
+    this.runId++; // stops an animated run
+    this.clearRun();
+    this.phase.set(-1);
+    this.running.set(true);
+    this.batch.set(null);
+    const drafts = Array.from({ length: BATCH_SIZE }, () => this.randomDraft());
+    const started = performance.now();
+    const results = await Promise.allSettled(drafts.map(d =>
+      firstValueFrom(this.http.post<Order>('/api/orders', { ...d, weights: this.weights(), payment: this.payment() }))));
+    const ms = performance.now() - started;
+
+    const placed = results.flatMap(r => (r.status === 'fulfilled' ? [r.value] : []));
+    const reasons = new Map<string, number>();
+    for (const r of results) {
+      if (r.status === 'rejected') {
+        const why = message(r.reason, 'Request failed');
+        reasons.set(why, (reasons.get(why) ?? 0) + 1);
+      }
+    }
+    this.batch.set({ placed: placed.length, failed: results.length - placed.length, ms, reasons: [...reasons].sort((a, b) => b[1] - a[1]) });
+
+    // Every placed order's courier trips, and its customer, on one map.
+    const bounds = L.latLngBounds([]);
+    for (const o of placed) {
+      for (const s of o.plan.shipments) {
+        this.line(s, { color: s.kind === 'TRANSFER' ? COLORS.transfer : COLORS.core, weight: 2, opacity: 0.6 });
+        bounds.extend(L.latLngBounds(s.path));
+      }
+      L.circleMarker([o.request.lat, o.request.lng], { radius: 4, color: COLORS.ink, weight: 1.5, fillColor: '#fff', fillOpacity: 1 })
+        .bindTooltip(`${o.id}: ${itemsText(o.request.items)}`, { direction: 'top' }).addTo(this.routeLayer);
+    }
+    const used = new Set(placed.flatMap(o => o.plan.picks.map(k => k.storeId)));
+    this.styleStores(s => (used.has(s.id) ? 'chosen' : 'idle'));
+    if (bounds.isValid()) this.map?.flyToBounds(bounds.pad(0.1), { duration: 0.8 });
+    this.reloadStock();
+    this.running.set(false);
   }
 
   protected toggle(i: number) {
@@ -151,6 +207,7 @@ export class DemoPage {
     this.phase.set(-1);
     this.draft.set(null);
     this.lastReroute.set(null);
+    this.batch.set(null);
     this.eventError.set(null);
     this.running.set(false);
     this.reload();
